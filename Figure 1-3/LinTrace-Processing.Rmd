@@ -1,0 +1,167 @@
+---
+title: "LinTrace-Subset-Processing"
+output: html_document
+date: "2024-05-13"
+---li
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(Seurat)
+library(sctransform)
+library(patchwork)
+library(ggplot2)
+library(glmGamPoi)
+library(lme4)
+library(magrittr)
+library(scCustomize)
+library(presto)
+lapply(c("HGNChelper","openxlsx"), library, character.only = T)
+```
+
+## Load the data and preprocess to have the same barcodes in cells and 
+```{r data loading}
+data<-readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/data_CSS_leiden_bc.rds")
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r clustering}
+SCpubr::do_DimPlot(data, reduction = "pca", dims = c(2, 3), label = TRUE, repel=TRUE, legend.position = "none")
+FeaturePlot_scCustom(data, c("BCL11B", "SPI1", "IRF8", "GATA3"), reduction ="pca",  dims = c(2, 3)) + plot_annotation(theme = theme(plot.title = element_text(size = 20, hjust = 0.5)))&theme_bw() & theme()
+```
+
+```{r}
+dimplot<-SCpubr::do_DimPlot(data, reduction="umap", label = TRUE, repel=TRUE, legend.position = "none")
+dimplot
+SCpubr::do_DimPlot(data, reduction="umap", split.by="day", legend.position = "none")
+
+```
+
+```{r plotting-module scores - lineage outcomes, fig.width=19, fig.height=5}
+#HSC_gene_list <- list(c("RUNX1", "HOXA9", "MLLT3", "MECOM", "HLF", "SPINK2"))
+HSC_gene_list <- list(c("CRHBP","AVP","MYCT1","BEX1","NPR3","CRYGD","MSRB3","CD34","NPDC1","MLLT3"))
+LMPP_gene_list <- list(c("RHBP", "C1QTNF4", "BEX1", "NPR3", "CD34", "NPW", "SMIM24", "CSF3R", "NPDC1"))
+Myeloid_gene_list <- list(c("SPI1", "CSF1R", "FLT3", "FLT3", "CEBPA"))
+Tcell_gene_list <- list(c("BCL11B", "GATA3", "TCF7", "CD7", "SATB1"))
+Mast_gene_list <- list(c("KIT","ENPP3","IL2RA","ISG20","SLC18A2","CD9","FCER1A","TPSB2","FCER2"))
+BEoMa_gene_list <- list(c("HDC", "MS4A2", "TPSAB1", "TPSB2", "CLC", "CPA3", "MS4A3", "IL1RL1", "PRG2", "HPGDS"))
+GMP_gene_list <- list(c("SERPINB10", "RNASE3", "MS4A3", "PRTN3", "ELANE", "AZU1", "CTSG", "RNASE2", "RETN", "NPW"))
+
+data <- AddModuleScore(object = data, features = HSC_gene_list, name = "HSC_score")
+data <- AddModuleScore(object = data, features = Myeloid_gene_list, name = "Myeloid_score")
+data <- AddModuleScore(object = data, features = Tcell_gene_list, name = "ProT_score")
+data <- AddModuleScore(object = data, features = Mast_gene_list, name = "Mast_score")
+data <- AddModuleScore(object = data, features = LMPP_gene_list, name = "LMPP_score")
+data <- AddModuleScore(object = data, features = BEoMa_gene_list, name = "BEoMa_score")
+data <- AddModuleScore(object = data, features = GMP_gene_list, name = "GMP_score")
+
+plot1<-FeaturePlot_scCustom(data, features="HSC_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.6, label=TRUE)& NoAxes() & NoLegend()
+plot2<-FeaturePlot_scCustom(data, features="Myeloid_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.7, label=TRUE) & NoAxes() & NoLegend()
+plot3<-FeaturePlot_scCustom(data, features="ProT_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.7, label=TRUE)& NoAxes() & NoLegend()
+plot4<-FeaturePlot_scCustom(data, features="Mast_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5, label=TRUE)& NoAxes() & NoLegend()
+plot5<-FeaturePlot_scCustom(data, features="LMPP_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5, label=TRUE)& NoAxes() & NoLegend()
+plot6<-FeaturePlot_scCustom(data, features="BEoMa_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5, label=TRUE)& NoAxes() & NoLegend()
+plot7<-FeaturePlot_scCustom(data, features="GMP_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5, label=TRUE)& NoAxes() & NoLegend()
+plot2|plot3|plot4
+plot5|plot6|plot7
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+```{r supervised annotation - HSC, fig.height =12, fig.width= 10 }
+FeaturePlot_scCustom(data, c("RUNX1", "HOXA9", "MLLT3", "MECOM", "HLF", "SPINK2")) + plot_annotation(title = "HSC", theme = theme(plot.title = element_text(size = 20, hjust = 0.5)))& NoAxes() & NoLegend()
+```
+
+```{r supervised annotation - Myeloid, fig.height =12, fig.width= 10 }
+FeaturePlot_scCustom(data, c("SPI1", "CSF1R", "FLT3", "ERG", "CEBPA")) + plot_annotation(title = "Myeloid", theme = theme(plot.title = element_text(size = 20, hjust = 0.5)))& NoAxes() & NoLegend()
+```
+```{r supervised annotation - T lineage, fig.height =12, fig.width= 10 }
+Tcell_gene_list <- c("BCL11B", "GATA3", "TCF7", "CD7", "SATB1")
+FeaturePlot_scCustom(data, Tcell_gene_list) + plot_annotation(title = "Pro T cells", theme = theme(plot.title = element_text(size = 20, hjust = 0.5)))& NoAxes() & NoLegend()
+```
+
+```{r plotting-module scores TSP, fig.width=17, fig.height=5}
+TSP1_gene_list <- list(c("HOXA9", "HOPX", "MEF2C", "NPTX2"))
+TSP2_gene_list <- list(c("IGHM", "IGLL1", "NFE2", "MPO", "IRF8", "LY6E", "MME", "SPI1"))
+TSP3_gene_list <- list(c("SELL", "IL7R", "SELPLG", "CXCR4", "MACF1", "ITGA4", "ITGA5", "ITGA6"))
+data <- AddModuleScore(object = data, features = TSP1_gene_list, name = "TSP1_score")
+data <- AddModuleScore(object = data, features = TSP2_gene_list, name = "TSP2_score")
+data <- AddModuleScore(object = data, features = TSP3_gene_list, name = "TSP3_score")
+
+plot5<-FeaturePlot_scCustom(data, features="TSP1_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+
+plot6<-FeaturePlot_scCustom(data, features="TSP2_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+
+plot7<-FeaturePlot_scCustom(data, features="TSP3_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+
+plot5|plot6|plot7
+```
+
+```{r supervised annotation - important genes, fig.height =12, fig.width= 10 }
+FeaturePlot_scCustom(data, features=c("GATA1","TCF12", "RBPJ", "BCL11B", "TCF7", "CD7"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+
+FeaturePlot_scCustom(data, features=c("LMO2","MEF2C", "BCL11A", "SPI1", "ERG", "LCK"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+
+FeaturePlot_scCustom(data, features=c("RUNX1","RUNX3", "GATA3", "GATA2", "SATB1", "DACH1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+
+FeaturePlot_scCustom(data, features=c("FLT3","IRF8", "CSF1R", "CEBPA", "KLF4", "NCF1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+
+FeaturePlot_scCustom(data, features=c("DTX1", "NRARP", "HEY1", "HES4", "HES1", "HES6"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+
+FeaturePlot_scCustom(data, features=c("MME", "PTCRA", "CD1A", "POLE3", "LEF1", "ZEB1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+```
+
+```{r}
+data<-PrepSCTFindMarkers(data)
+markers <- FindAllMarkers(data, 
+                               only.pos = TRUE, 
+                               min.pct = 0.25, 
+                               logfc.threshold = 0.25)
+markers %>%
+  group_by(., seurat_clusters) %>% 
+  top_n(., n = 10, wt = avg_log2FC) -> top10
+
+DoHeatmap(data, features = top10$gene) + NoLegend()
+```
+
+```{r genes, fig.height =12, fig.width= 10}
+FeaturePlot_scCustom(data, features=c("PRTN3", "MPO", "KCNQ3", "IKZF1", "AXL", "ACSM3"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend()
+```
+
+
+
+```{r notch&runx , fig.height =5, fig.width= 12 }
+Notch_gene_list <- list(c("DTX1", "NRARP", "HEY1", "HES4", "HES1", "HES6"))
+data <- AddModuleScore(object = data, features = Notch_gene_list, name = "NOTCH_score")
+plot7<-FeaturePlot_scCustom(data, features="NOTCH_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+Runx_gene_list <- list(c("RUNX1", "RUNX3"))
+data <- AddModuleScore(object = data, features = Runx_gene_list, name = "RUNX_score")
+plot8<-FeaturePlot_scCustom(data, features="RUNX_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+
+plot7|plot8
+```
+
+```{r timepoint}
+data$dayint<- as.numeric(sub(".*?(\\d+).*", "\\1", data[[]]$day))
+plot9<-FeaturePlot_scCustom(data, "dayint", reduction="umap", colors_use= viridis_plasma_dark_high, pt.size=0.2)& NoAxes() & NoLegend()
+``` 
+
+```{r monocle3-1}
+cds <- SeuratWrappers::as.cell_data_set(data)
+cds<-cluster_cells(cds)
+plot_cells(cds, show_trajectory_graph = FALSE, color_cells_by = "partition")
+cds <- learn_graph(cds, use_partition = FALSE)
+cds<-order_cells(cds)
+```
+
+```{r monocle3-2}
+plot10<-plot_cells(cds, color_cells_by = "pseudotime", label_branch_points=FALSE, label_leaves=FALSE)
+```
+
+```{r  session info}
+sessionInfo()
+```
+
+
+

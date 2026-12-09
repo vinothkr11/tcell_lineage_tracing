@@ -1,0 +1,700 @@
+---
+title: "FatedCellAnalysis"
+author: "Vinothkumar Rajan"
+date: "2025-02-06"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r install packages}
+suppressPackageStartupMessages({
+  library(Seurat)
+  library(ggplot2)
+  library(dplyr)
+  library(scCustomize)
+  library(monocle3)
+  library(simspec)
+  library(decoupleR)
+  library(devtools)
+  library(slingshot); library(SingleCellExperiment)
+  library(RColorBrewer); library(scales)
+  library(viridis); library(UpSetR)
+  library(pheatmap); library(msigdbr)
+  library(fgsea); library(knitr)
+  library(ggplot2); library(gridExtra)
+  library(tradeSeq)
+  library(grDevices)
+  library(eulerr)
+  library(destiny)
+  library(ggplotify)
+  library(SCPA)
+})
+```
+
+##############################################################################################################################
+##adding metadata and isolating it by clonal information
+
+```{r metadata processing, eval=FALSE}
+meta <- readRDS("/Users/vinothkumarrajan/Desktop/JC lab/Lineage_tracing_project/metadata.RDS")
+meta <- meta[,c(1,5,6,7,12,13,14,15,16)]
+meta <- na.omit(meta)
+# Rename score columns to remove "1"
+colnames(meta)[6] <- "ProT_score"
+colnames(meta)[7] <- "MDP_score"
+colnames(meta)[8] <- "EBM_score"
+colnames(meta)[9] <- "HSPC_score"
+meta <- subset(meta, clone != 1)
+meta$clone <- as.factor(meta$clone)
+head(meta)
+meta69 <- subset(meta, day == "d6"| day =="d9")
+meta3 <- subset(meta, day == "d3")
+tfate <- subset(meta69, ProT_score>0.5 & EBM_score<0 & MDP_score<0)
+tclone <- unique(tfate$clone)
+EBMfate <- subset(meta69, ProT_score<0.5 & EBM_score>0.25 & MDP_score<0)
+EBMclone <- unique(EBMfate$clone)
+MDPfate <- subset(meta69, ProT_score<0.5 & EBM_score<0 & MDP_score>0)
+MDPclone <- unique(MDPfate$clone)
+unique_tclones <- setdiff(tclone, union(EBMclone, MDPclone))
+unique_EBMclones <- setdiff(EBMclone, union(tclone, MDPclone))
+unique_MDPclones <- setdiff(MDPclone, union(tclone, EBMclone))
+allclones <- union(union(unique_tclones, unique_EBMclones), unique_MDPclones)
+```
+
+##############################################################################################################################
+###Feeding back clonal information into seurat object
+
+```{r clonalinfo-to-seuratobject, eval=FALSE}
+data <- readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/data_CSS_leiden_bc.RDS")
+# Ensure the clone column in metadata is also character
+data$clone <- as.character(data$clone)
+
+# Subset the Seurat object
+lt_all <- subset(data, subset = clone %in% allclones)
+rm(data1)
+lt_tcell <- subset(lt_all, subset = clone %in% unique_tclones)
+lt_MDP <- subset(lt_all, subset = clone %in% unique_MDPclones)
+lt_EBM <- subset(lt_all, subset = clone %in% unique_EBMclones)
+
+tfated_cells <- WhichCells(object = lt_tcell)
+MDPfated_cells <- WhichCells(object = lt_MDP)
+EBMfated_cells <- WhichCells(object = lt_EBM)
+
+lt_all@meta.data$PredictedFate <- NA
+lt_all@meta.data$PredictedFate[match(tfated_cells, rownames(lt_all@meta.data))] <- "ProT"
+lt_all@meta.data$PredictedFate[match(MDPfated_cells, rownames(lt_all@meta.data))] <- "MDP" 
+lt_all@meta.data$PredictedFate[match(EBMfated_cells, rownames(lt_all@meta.data))] <- "EBM" 
+```
+
+```{r dimplot-clonaldata, fig.width=30, fig.height=7, eval=FALSE}
+p1 <- SCpubr::do_DimPlot(sample = lt_all, 
+                        label = FALSE,
+                        label.box = FALSE,
+                        raster = FALSE,
+                        repel=TRUE, legend.position = "none")
+
+p2 <- SCpubr::do_DimPlot(sample = lt_tcell, 
+                         plot_density_contour = TRUE,
+                         contour.position = "top",
+                         contour.color = "black",
+                         label = FALSE,
+                        label.box = FALSE,
+                        repel=TRUE, legend.position = "none")
+
+p3 <- SCpubr::do_DimPlot(sample = lt_MDP, 
+                         label = FALSE,
+                         label.box = FALSE,
+                         plot_density_contour = TRUE,
+                         contour.position = "top",
+                         contour.color = "black",
+                         repel=TRUE, legend.position = "none")
+
+p4 <- SCpubr::do_DimPlot(sample = lt_EBM, 
+                         label = TRUE,
+                         label.box = TRUE,
+                         plot_density_contour = TRUE,
+                         contour.position = "top",
+                         contour.color = "black",
+                         repel=TRUE, legend.position = "none")
+
+p <- p1|p2|p4|p3
+print(p)
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/clonal_dimplots.pdf",
+       p, width = 30.2, height = 7.2, units = "in")
+```
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/clonal_plots.png",
+       p, width = 30.2,
+       height = 7.2,
+       units = "in",
+       dpi = 300)
+
+```{r featureplot-clonaldata, fig.width=37, fig.height=17, eval=FALSE}
+p5 <- FeaturePlot_scCustom(lt_tcell, features=c("CD7", "BCL11B", "CD5", "GATA3", "DTX1", "GXYLT2"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+p6 <- FeaturePlot_scCustom(lt_MDP, features=c("CD7", "BCL11B", "CD5", "GATA3", "DTX1", "GXYLT2"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+p7 <- FeaturePlot_scCustom(lt_EBM, features=c("CD7", "BCL11B", "CD5", "GATA3", "DTX1", "GXYLT2"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+
+p <- p5|p6|p7
+print(p)
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/clonal_featureplots.pdf",
+       p, width = 37.8, height = 17.2, units = "in")
+```
+
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/clonal_featureplots.png",
+       p, width = 37.8,
+       height = 17.2,
+       units = "in",
+       dpi = 300)
+```{r vlnplot-clonaldata, fig.width=15, fig.height=17, eval=FALSE}
+vln_p <- Stacked_VlnPlot(lt_all, features = c("BCL11B", "RUNX1", "RUNX3", "MECOM", "GATA1", "GATA2", "GATA3", "SPI1", "IRF8", "GXYLT2", "MEF2C", "ARID5B"), group.by = "day", split.by = "PredictedFate")
+vln_p
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/clonal_vlnplot.pdf",
+       vln_p, width = 15, height = 17, units = "in")
+```
+##############################################################################################################################
+#Create function to process data
+```{r create-function, eval=FALSE}
+process_seurat <- function(seurat_object,
+                           label_tag = "orig.ident",
+                           npcs = 30, 
+                           umap_reduction = "css", 
+                           umap_dims = NULL, 
+                           cluster_resolution = 0.3,
+                           cluster_algorithm = 1) {
+  
+  s.genes <- cc.genes$s.genes
+  g2m.genes <- cc.genes$g2m.genes
+  seurat_object <- CellCycleScoring(seurat_object, s.features = s.genes, g2m.features = g2m.genes, set.ident = TRUE)
+  seurat_object <- ScaleData(seurat_object, vars.to.regress = c("S.Score", "G2M.Score"), features = rownames(seurat_object))
+  
+  # Run PCA
+  seurat_object <- RunPCA(seurat_object, npcs = npcs)
+  
+  # Compute similarity spectrum
+  seurat_object <- cluster_sim_spectrum(object = seurat_object, label_tag = label_tag)
+  
+  # Set dimensions for UMAP and clustering
+  if (is.null(umap_dims)) {
+    umap_dims <- 1:ncol(Embeddings(seurat_object, umap_reduction))
+  }
+  
+  # Run UMAP
+  seurat_object <- RunUMAP(seurat_object, reduction = umap_reduction, dims = umap_dims)
+  
+  # Find neighbors
+  seurat_object <- FindNeighbors(seurat_object, reduction = umap_reduction, dims = umap_dims)
+  
+  # Find clusters
+  seurat_object <- FindClusters(seurat_object, 
+                                resolution = cluster_resolution, 
+                                algorithm = cluster_algorithm)
+  
+  return(seurat_object)
+}
+
+
+#lt_tcell <- process_seurat(lt_tcell, npcs = 20, label_tag = "orig.ident")
+#lt_MDP <- process_seurat(lt_MDP, npcs = 20, label_tag = "orig.ident")
+#lt_EBM <- process_seurat(lt_EBM, npcs = 20, label_tag = "orig.ident")
+#lt_all <- process_seurat(lt_all, npcs = 20, label_tag = "orig.ident")
+
+lt_tcell$dayint<- as.numeric(sub(".*?(\\d+).*", "\\1", lt_tcell[[]]$day))
+lt_EBM$dayint<- as.numeric(sub(".*?(\\d+).*", "\\1", lt_EBM[[]]$day))
+lt_MDP$dayint<- as.numeric(sub(".*?(\\d+).*", "\\1", lt_MDP[[]]$day))
+lt_all$dayint<- as.numeric(sub(".*?(\\d+).*", "\\1", lt_all[[]]$day))
+
+#saveRDS(lt_tcell, file = file.path("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/", "lt_tcell.rds"))
+#saveRDS(lt_EBM, file = file.path("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/", "lt_EBM.rds"))
+#saveRDS(lt_MDP, file = file.path("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/", "lt_MDP.rds"))
+#saveRDS(lt_all, file = file.path("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/", "lt_all.rds"))
+```
+
+##############################################################################################################################
+#Skip until here if you are using seurat objects after induvidual clone isolation and  reclustering
+```{r, fig.width=30, fig.height=7}
+lt_tcell <- readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/lt_tcell.rds")
+lt_EBM <- readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/lt_EBM.rds")
+lt_MDP <- readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/lt_MDP.rds")
+lt_all <- readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/lt_all.rds")
+
+p8 <- SCpubr::do_FeaturePlot(lt_tcell,
+                             features = "dayint", 
+                             use_viridis = TRUE,
+                             viridis.palette = "B",
+                             legend.position = "none")
+
+
+p9 <- SCpubr::do_FeaturePlot(lt_EBM,
+                             features = "dayint", 
+                             use_viridis = TRUE,
+                             viridis.palette = "B",
+                             legend.position = "none")
+
+
+p10 <- SCpubr::do_FeaturePlot(lt_MDP,
+                              features = "dayint", 
+                              use_viridis = TRUE,
+                              viridis.palette = "B",
+                              legend.position = "none")
+
+p11 <- SCpubr::do_FeaturePlot(lt_all,
+                              features = "dayint", 
+                              use_viridis = TRUE,
+                              viridis.palette = "B",
+                              legend.position = "none")
+
+p_dayint <- p8|p9|p10|p11
+p_dayint
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/dayint_featureplots.pdf",
+       p_dayint, width = 30, height = 7, units = "in")
+```
+
+```{r, , fig.width=37, fig.height=17}
+p12 <- FeaturePlot_scCustom(lt_tcell, features=c("CD7", "CD5", "GATA2", "CD34", "SCT", "IGF2R"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+p13 <- FeaturePlot_scCustom(lt_MDP, features=c("CD7", "CD5", "GATA2", "CD34", "SCT", "IGF2R"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+p14 <- FeaturePlot_scCustom(lt_EBM, features=c("CD7", "CD5", "GATA2", "CD34", "SCT", "IGF2R"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+p15 <- FeaturePlot_scCustom(lt_all, features=c("CD7", "CD5", "GATA2", "CD34", "SCT", "IGF2R"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+
+p_markers <- p12|p13|p14|p15
+p_markers
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/marker_featureplots.pdf",
+       p_markers, width = 37, height = 17, units = "in")
+```
+
+#################################################################################
+#slingshot
+```{r slingshot, fig.width=16, fig.height=7}
+p16 <- SCpubr::do_DimPlot(sample = lt_all,
+                         group.by = "PredictedFate",
+                         label = TRUE,
+                         label.box = TRUE,
+                         raster = FALSE,
+                         repel=TRUE, legend.position = "none")
+
+p_fate_day <- p16|p11
+p_fate_day
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/fate_day_dimplot.pdf",
+       p_fate_day, width = 16, height = 7, units = "in")
+
+lt_all <- JoinLayers(lt_all, assay = "RNA")
+sce <- as.SingleCellExperiment(lt_all, assay = "RNA")
+sce <- slingshot(sce, reducedDim = 'UMAP', omega = TRUE, clusterLabels = colData(sce)$seurat_clusters,
+                 start.clus = '1', approx_points = 150)
+
+colors <- colorRampPalette(brewer.pal(11,'Spectral')[-6])(100)
+plotcol <- colors[cut(sce$dayint, breaks=100)]
+
+pdf("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/slingshot_trajectories.pdf", width = 8, height = 8)
+plot(reducedDims(sce)$UMAP, col = plotcol, pch=16, asp = 1)
+lines(SlingshotDataSet(sce), lwd=2, col='black')
+dev.off()
+plot(reducedDims(sce)$UMAP, col = plotcol, pch=16, asp = 1)
+lines(SlingshotDataSet(sce), lwd=2, col='black')
+
+##################################################################################
+dm_all <- DiffusionMap(Embeddings(lt_all, "pca")[,1:20])
+dpt_all <- DPT(dm_all)
+lt_all$dpt <- rank(dpt_all$dpt)
+p17 <- FeaturePlot_scCustom(lt_all, c("dpt","RUNX1","GATA1","BCL11B"), colors_use= viridis_plasma_dark_high, pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+p17
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/dpt_featureplot.pdf",
+       p17, width = 16, height = 4, units = "in")
+
+expr <- LayerData(lt_all, assay = "RNA", layer = "counts")
+
+gene <- c('DTX1', 'GXYLT2', "EBLN2", "SHQ1", "PPP4R2", 'IRF8', 'SPI1', "BCL11B", "GATA1", "GATA2", "ARID5B", "RUNX1", "RUNX3", "HDAC3", "GATA3") 
+plot_data <- do.call(rbind, lapply(gene, function(gene) {
+  data.frame(
+    dpt = lt_all$dpt,
+    expression = as.numeric(expr[gene, ]),
+    Fate = lt_all$PredictedFate,
+    day = lt_all$dayint,
+    Gene = gene
+  )
+}))
+
+p <- ggplot(data = plot_data, aes(x = dpt, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Dpt", y = "Expression", title = "Gene Expression by diffusion pseudotime") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 3)+scale_y_sqrt()
+
+q <- ggplot(data = plot_data, aes(x = day, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Day", y = "Expression", title = "Gene Expression by time") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 3)+scale_y_sqrt()+scale_x_continuous(breaks = c(0, 3, 6, 9))
+
+p
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/gene_expr_by_dpt.pdf",
+       p, width = 15, height = 10, units = "in")
+q
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/gene_expr_by_day.pdf",
+       q, width = 15, height = 10, units = "in")
+
+
+
+gene <- c('NOTCH1','DTX1', 'NRARP', 'HES4','GXYLT2') 
+plot_data <- do.call(rbind, lapply(gene, function(gene) {
+  data.frame(
+    dpt = lt_all$dpt,
+    expression = as.numeric(expr[gene, ]),
+    Fate = lt_all$PredictedFate,
+    day = lt_all$dayint,
+    Gene = gene
+  )
+}))
+plot_data$Gene <- factor(plot_data$Gene, levels = gene)
+p <- ggplot(data = plot_data, aes(x = dpt, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Dpt", y = "Expression", title = "Gene Expression by diffusion pseudotime") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 1)+scale_y_sqrt()
+
+q <- ggplot(data = plot_data, aes(x = day, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Day", y = "Expression", title = "Gene Expression by time") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 1)+scale_y_sqrt()+scale_x_continuous(breaks = c(0, 3, 6, 9))
+
+p
+
+
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/gene_expr_notch_by_dpt.pdf",
+       p, width = 15, height = 3.3, units = "in")
+q
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/gene_expr_notch_by_day.pdf",
+       q, width = 15, height = 3.3, units = "in")
+
+
+gene <- c('GATA1','RUNX1','RUNX3','SPI1','IRF8') 
+plot_data$Gene <- factor(plot_data$Gene, levels = gene)
+p <- ggplot(data = plot_data, aes(x = dpt, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Dpt", y = "Expression", title = "Gene Expression by diffusion pseudotime") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 1)+scale_y_sqrt()
+
+q <- ggplot(data = plot_data, aes(x = day, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Day", y = "Expression", title = "Gene Expression by time") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 1)+scale_y_sqrt()+scale_x_continuous(breaks = c(0, 3, 6, 9))
+
+p
+
+
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/gene_expr_tf_by_dpt.pdf",
+       p, width = 15, height = 3.3, units = "in")
+q
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/gene_expr_tf_by_day.pdf",
+       q, width = 15, height = 3.3, units = "in")
+
+```
+```{r find markers, fig.height = 18, fig.width=15 }
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+lt_all<-PrepSCTFindMarkers(lt_all)
+markers <- FindAllMarkers(lt_all, 
+                               only.pos = TRUE, 
+                               min.pct = 0.25, 
+                               logfc.threshold = 0.25)
+markers %>%
+  group_by(., cluster) %>% 
+  top_n(., n = 10, wt = avg_log2FC) -> top10
+
+heatmap_p <- DoHeatmap(lt_all, features = top10$gene) + NoLegend()
+heatmap_p
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/cluster_markers_heatmap.pdf",
+       heatmap_p, width = 15, height = 18, units = "in")
+```
+
+```{r, fig.width=16, fig.height= 3.5}
+gene <- c('DTX1', 'GXYLT2', "HES4", "NRARP", "NOTCH1") 
+gene <- c('IRF8', 'RUNX1', "RUNX3", "SPI1", "GATA1")
+plot_data <- do.call(rbind, lapply(gene, function(gene) {
+  data.frame(
+    dpt = lt_all$dpt,
+    expression = as.numeric(expr[gene, ]),
+    Fate = lt_all$PredictedFate,
+    day = lt_all$dayint,
+    Gene = gene
+  )
+}))
+
+p <- ggplot(data = plot_data, aes(x = dpt, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Dpt", y = "Expression", title = "Gene Expression by diffusion pseudotime") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 1)+scale_y_sqrt()
+
+q <- ggplot(data = plot_data, aes(x = day, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Day", y = "Expression", title = "Gene Expression by time") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 1)+scale_y_sqrt()+scale_x_continuous(breaks = c(0, 3, 6, 9))
+
+p
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/notch_tf_expr_by_dpt.pdf",
+       p, width = 16, height = 3.5, units = "in")
+q
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/notch_tf_expr_by_day.pdf",
+       q, width = 16, height = 3.5, units = "in")
+```
+
+#################################################################################
+#Evaluate overlapping barcodes between replicates
+
+```{r barcode-overlap}
+df_t <- as.data.frame(lt_tcell@meta.data)
+df_t <- subset(df_t, day != "d0")
+clones_t <- split(df_t$clone, df_t$replicate)
+clones_t <- lapply(clones_t, unique)
+
+clones_t_rep1 <- clones_t[["1"]]  
+clones_t_rep2 <- clones_t[["2"]]
+
+e1 <- as.ggplot(plot(euler(clones_t, shape = "ellipse"), quantities = list(type = c("counts", "percent"))))
+
+#Include codes for overlapping barcodes
+df_MDP <- as.data.frame(lt_MDP@meta.data)
+df_MDP <- subset(df_MDP, day != "d0")
+clones_MDP <- split(df_MDP$clone, df_MDP$replicate)
+clones_MDP <- lapply(clones_MDP, unique)
+
+clones_MDP_rep1 <- clones_MDP[["1"]]  
+clones_MDP_rep2 <- clones_MDP[["2"]]
+
+e2 <- as.ggplot(plot(euler(clones_MDP, shape = "ellipse"), quantities = list(type = c("counts", "percent"))))
+
+#Include codes for overlapping barcodes
+df_EBM <- as.data.frame(lt_EBM@meta.data)
+df_EBM <- subset(df_EBM, day != "d0")
+clones_EBM <- split(df_EBM$clone, df_EBM$replicate)
+clones_EBM <- lapply(clones_EBM, unique)
+
+clones_EBM_rep1 <- clones_EBM[["1"]]  
+clones_EBM_rep2 <- clones_EBM[["2"]]
+
+e3 <- as.ggplot(plot(euler(clones_EBM, shape = "ellipse"), quantities = list(type = c("counts", "percent"))))
+
+euler_p <- e1+e2+e3
+euler_p
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/barcode_overlap_euler.pdf",
+       euler_p, width = 12, height = 4, units = "in")
+
+#Stimulating barcodes with
+# Define parameters
+total_barcodes <- 8000
+barcodes_per_cell <- 3
+initial_cells <- 200000
+plates_split <- 2
+probability_cell_of_interest <- 1/15
+num_simulations <- 10000
+
+# Function to assign random barcodes to cells
+assign_barcodes <- function(cells, total_barcodes, barcodes_per_cell) {
+  barcodes <- sample(1:total_barcodes, size = cells * barcodes_per_cell, replace = TRUE)
+  matrix(barcodes, nrow = cells, ncol = barcodes_per_cell)
+}
+
+# Function to simulate cell of interest and find overlapping barcodes
+simulate_experiment <- function() {
+  # Assign barcodes to cells
+  cell_barcodes <- assign_barcodes(initial_cells, total_barcodes, barcodes_per_cell)
+  
+  # Split cells into two plates
+  plate1 <- cell_barcodes[1:(initial_cells / plates_split), ]
+  plate2 <- cell_barcodes[((initial_cells / plates_split) + 1):initial_cells, ]
+  
+  # Select cells of interest randomly in each plate
+  cells_of_interest_plate1 <- sample(1:nrow(plate1), size = round(nrow(plate1) * probability_cell_of_interest))
+  cells_of_interest_plate2 <- sample(1:nrow(plate2), size = round(nrow(plate2) * probability_cell_of_interest))
+  
+  # Extract barcodes of cells of interest
+  plate1_coi <- plate1[cells_of_interest_plate1, ]
+  plate2_coi <- plate2[cells_of_interest_plate2, ]
+  
+  # Calculate overlap percentage
+  # Calculate Jaccard Index
+  unique_barcodes_plate1 <- unique(apply(plate1_coi, 1, paste, collapse = "-")) 
+  unique_barcodes_plate2 <- unique(apply(plate2_coi, 1, paste, collapse = "-")) 
+  intersection <- intersect(unique_barcodes_plate1, unique_barcodes_plate2)
+  union <- union(unique_barcodes_plate1, unique_barcodes_plate2)
+  jaccard_index <- length(intersection) / length(union)
+  
+  return(jaccard_index)
+}
+
+# Run simulations
+jaccard_indices <- replicate(num_simulations, simulate_experiment())
+
+# Calculate statistics
+mean_jaccard <- mean(jaccard_indices)
+sd_jaccard <- sd(jaccard_indices)
+median_jaccard <- median(jaccard_indices)
+
+# Print results
+cat("Mean Jaccard Index:", mean_jaccard, "\n")
+cat("Standard Deviation:", sd_jaccard, "\n")
+cat("Median Jaccard Index:", median_jaccard, "\n")
+```
+
+####################################################################################################################################################
+##TF expression analysis
+```{r tf-analysis}
+net <- decoupleR::get_collectri(organism = 'human', 
+                                split_complexes = FALSE)
+
+mat <- as.matrix(lt_all@assays$SCT@data)
+acts <- decoupleR::run_ulm(mat = mat, 
+                           net = net, 
+                           .source = 'source', 
+                           .target = 'target',
+                           .mor='mor', 
+                           minsize = 5)
+
+# Extract ulm and store it in tfsulm in pbmc
+lt_all[['TFsULM']] <- acts %>%
+  tidyr::pivot_wider(id_cols = 'source', 
+                     names_from = 'condition',
+                     values_from = 'score') %>%
+  tibble::column_to_rownames('source') %>%
+  Seurat::CreateAssayObject(.)
+
+# Change assay
+DefaultAssay(object = lt_all) <- "TFsULM"
+
+# Scale the data
+lt_all <- Seurat::ScaleData(lt_all)
+lt_all@assays$TFsULM@data <- lt_all@assays$TFsULM@scale.data
+
+plot_tf_heatmap <- function(seurat_object, 
+                            dayint = "d0", 
+                            name = "top_acts_d0", 
+                            n_tfs = 50) {
+  # Corrected typo and added n_tfs parameter
+  df <- t(as.matrix(seurat_object@assays$TFsULM@data)) %>%
+    as.data.frame() %>%
+    dplyr::mutate(PredictedFate = seurat_object@meta.data$PredictedFate, 
+                  day = seurat_object@meta.data$day) %>%
+    dplyr::filter(day == dayint) %>%
+    tidyr::pivot_longer(cols = -c(PredictedFate, day), 
+                        names_to = "source", 
+                        values_to = "score") %>%
+    dplyr::group_by(PredictedFate, day, source) %>%
+    dplyr::summarise(mean = mean(score), .groups = "drop")  # Added .groups = "drop" to avoid grouping warnings
+  
+  tfs <- df %>%
+    dplyr::group_by(source) %>%
+    dplyr::summarise(std = stats::sd(mean), .groups = "drop") %>%  # Added .groups = "drop"
+    dplyr::arrange(-abs(std)) %>%
+    head(n_tfs) %>%
+    dplyr::pull(source)
+  
+  top_acts_mat <- df %>%
+    dplyr::filter(source %in% tfs) %>%
+    tidyr::pivot_wider(id_cols = c(PredictedFate, day), 
+                       names_from = 'source',
+                       values_from = 'mean') %>%
+    dplyr::mutate(combined_id = paste(PredictedFate, day, sep = "_")) %>%
+    tibble::column_to_rownames('combined_id') %>%
+    dplyr::select(-PredictedFate, -day) %>%
+    as.matrix()
+  
+  assign(name, top_acts_mat, envir = .GlobalEnv)
+  return(top_acts_mat)
+}
+
+plot_tf_heatmap(lt_all, dayint = "d0", name = "top_acts_d0")
+plot_tf_heatmap(lt_all, dayint = "d3", name = "top_acts_d3")
+plot_tf_heatmap(lt_all, dayint = "d6", name = "top_acts_d6")
+plot_tf_heatmap(lt_all, dayint = "d9", name = "top_acts_d9")
+
+# Choose color palette
+colors <- rev(RColorBrewer::brewer.pal(n = 11, name = "RdBu"))
+colors.use <- grDevices::colorRampPalette(colors = colors)(100)
+
+my_breaks <- c(seq(-2, 0, length.out = ceiling(100 / 2) + 1),
+               seq(0.05, 2, length.out = floor(100 / 2)))
+
+# Plot
+p18 <- as.ggplot(pheatmap::pheatmap(mat = top_acts_d0,
+                         color = colors.use,
+                         border_color = "white",
+                         breaks = my_breaks,
+                         cellwidth = 25,
+                         cellheight = 25,
+                         treeheight_row = 20,
+                         treeheight_col = 20))
+
+p19 <- as.ggplot(pheatmap::pheatmap(mat = top_acts_d3,
+                         color = colors.use,
+                         border_color = "white",
+                         breaks = my_breaks,
+                         cellwidth = 25,
+                         cellheight = 25,
+                         treeheight_row = 20,
+                         treeheight_col = 20))
+
+p20 <- as.ggplot(pheatmap::pheatmap(mat = top_acts_d6,
+                         color = colors.use,
+                         border_color = "white",
+                         breaks = my_breaks,
+                         cellwidth = 25,
+                         cellheight = 25,
+                         treeheight_row = 20,
+                         treeheight_col = 20))
+
+p21 <- as.ggplot(pheatmap::pheatmap(mat = top_acts_d9,
+                         color = colors.use,
+                         border_color = "white",
+                         breaks = my_breaks,
+                         cellwidth = 25,
+                         cellheight = 25,
+                         treeheight_row = 20,
+                         treeheight_col = 20))
+
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_heatmap_d0.pdf", p18, width = 30, height = 10, units = "in")
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_heatmap_d3.pdf", p19, width = 30, height = 10, units = "in")
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_heatmap_d6.pdf", p20, width = 30, height = 10, units = "in")
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_heatmap_d9.pdf", p21, width = 30, height = 10, units = "in")
+
+tf_vln <- VlnPlot_scCustom(lt_all, features = c("HDAC3", "YBX3", "VHL", "TFDP1", "HSF4", "ZFHX3", "MYC", "CEBPE", "TEF"), group.by = "day", split.by = "PredictedFate")
+tf_vln
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_vlnplot.pdf",
+       tf_vln, width = 15, height = 12, units = "in")
+
+expr <- LayerData(lt_all, assay = "TFsULM", layer = "counts")
+
+gene <- c("HDAC3", "YBX3", "RBPJ", "TFDP1", "HSF4", "GATA3", "MYC", "CEBPE", "TEF", "ARID5B", "RUNX1", "YBX1") 
+
+plot_data <- do.call(rbind, lapply(gene, function(gene) {
+  data.frame(
+    dpt = lt_all$dpt,
+    expression = as.numeric(expr[gene, ]),
+    Fate = lt_all$PredictedFate,
+    day = lt_all$dayint,
+    Gene = gene
+  )
+}))
+
+p <- ggplot(data = plot_data, aes(x = dpt, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Dpt", y = "TF Response Score", title = "TF response by diffusion pseudotime") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 3)+scale_y_log10()
+
+q <- ggplot(data = plot_data, aes(x = day, y = expression, color = Fate))+ geom_smooth(se = TRUE, method = "loess") +
+  labs(x = "Day", y = "TF Response Score", title = "TF response by time") +
+  theme_bw()+facet_wrap( ~ Gene, scales = "free_y", nrow = 3)+scale_y_log10()+scale_x_continuous(breaks = c(0, 3, 6, 9))
+
+p
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_response_by_dpt.pdf",
+       p, width = 15, height = 10, units = "in")
+q
+ggsave("/Volumes/Work/LT-experiment/LineageTracing-Matrix/figures/tf_response_by_day.pdf",
+       q, width = 15, height = 10, units = "in")
+```
+
+```{r pathway}
+t_d0 <- seurat_extract(lt_tcell, assay = "SCT")
+
+EBM_d0 <- seurat_extract(lt_EBM, assay = "SCT")
+                      
+MDP_d0 <- seurat_extract(lt_MDP, assay = "SCT", meta1 = "day", value_meta1 = "d0")
+                      
+pathways <- msigdbr("Homo sapiens", collection = "H") %>% format_pathways()
+
+scpa_out <- compare_pathways(samples = list(t_d0, EBM_d0), pathways = pathways)
+```
+
+
+
+```{r session-info}
+sessionInfo()
+```
+
+

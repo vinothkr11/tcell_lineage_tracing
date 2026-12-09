@@ -1,0 +1,766 @@
+---
+title: "Untitled"
+author: "Vinothkumar Rajan"
+date: "2026-11-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+fig_dir <- "figures_day3"
+dir.create(fig_dir, showWarnings = FALSE)
+save_pdf <- function(p, name, width = 7, height = 7) {
+  ggplot2::ggsave(file.path(fig_dir, paste0(name, ".pdf")), p, width = width, height = height)
+  p
+}
+```
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(Seurat)
+library(sctransform)
+library(patchwork)
+library(ggplot2)
+library(glmGamPoi)
+library(lme4)
+library(magrittr)
+library(scCustomize)
+library(edgeR)
+library(matrixStats)
+library(tibble)
+library(ggrepel)
+library(GSEABase)
+library(AUCell)
+library(CHOIR)
+library(presto)
+library(callback)
+lapply(c("HGNChelper","openxlsx"), library, character.only = T)
+options(future.globals.maxSize = 1024^3 * 4)
+
+# load libraries and functions
+lapply(c("dplyr","Seurat","HGNChelper","openxlsx"), library, character.only = T)
+source("https://raw.githubusercontent.com/IanevskiAleksandr/sc-type/master/R/gene_sets_prepare.R"); source("https://raw.githubusercontent.com/IanevskiAleksandr/sc-type/master/R/sctype_score_.R")
+```
+```{r}
+lt <- readRDS("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/lt_d3_gex.rds")
+```
+
+```{r graph}
+p1<-DimPlot_scCustom(lt, reduction = "umap", group.by = "orig.ident")& NoAxes() & NoLegend()
+save_pdf(p1, "graph_1", 7, 7)
+```
+
+```{r}
+p2<-SCpubr::do_DimPlot(lt, reduction="umap", label = TRUE, label.fill=NULL, repel=TRUE, legend.position = "none")
+save_pdf(p2, "chunk5_1", 7, 7)
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD7"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend(), "chunk5_2", 7, 7)
+```
+
+```{r, fig.width=17, fig.height=5}
+DefaultAssay(lt) <- "SCT"
+Gene_list <- list(c( "DTX1", "ACY3", "HIVEP3", "CD7", "TASP1", "AFF3", "NOTCH1", "IGLL1", "GXYLT2", "COL24A1", "BAALC", "AC119396.1", "GZMA", "NRARP", "CASC15", "HES4", "CA8", "CNR2", "IRF1", "ZDHHC14", "SPNS3", "BAHCC1", "TRGC1", "LTB", "CSGALNACT1", "SELL", "SFMBT2", "SPINK2", "NCALD", "NDUFAF5", "CLEC4A", "P2RY2", "SHQ1", "CD300A", "PDLIM1", "CALHM6", "LUNAR1", "NUDT8", "PPM1L", "TMEM131L", "SH3BP5", "PTPRK", "SSBP2", "GALNT2", "RCBTB2", "LY86", "RUNX3", "SERINC5", "TRBC2", "LSP1", "CD3D", "ARHGEF18", "ABTB2", "PLAC8", "ARL4C", "ESF1", "PDE7A", "PLCB1", "LPAR3", "KHDRBS2", "LPAR1", "SMURF2", "PRAM1", "JCHAIN", "ADA", "AMZ1", "CD3E", "SASH3", "ACP5", "LZTFL1", "CYTH4", "CCND3", "RPS6KA4", "PLEKHO1", "ETS2", "B4GALT6", "IGF1R", "SOX4", "FAM49A", "SLC38A1", "IGFBP7", "TOP2A", "AC078845.1", "MKI67", "CLECL1", "IFI16", "C1QTNF4", "CXXC5", "MDFIC", "BLNK", "STARD9", "ZMIZ1", "AUTS2", "NSMF", "GUCY1A1", "LCK", "MSI2", "SATB1", "CD38", "IGKC", "ERAP2"))
+lt <- AddModuleScore(object = lt, features = Gene_list, name = "TProb_score")
+p3<-FeaturePlot_scCustom(lt, features="TProb_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.7, label=TRUE)& NoAxes() & NoLegend()
+p4<-FeaturePlot_scCustom(lt, features="TProb_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+save_pdf(p2|p3|p4, "chunk6_1", 17, 5)
+```
+```{r find markers, fig.width=16, fig.height=5}
+lt<-PrepSCTFindMarkers(lt)
+markers <- FindAllMarkers(lt, 
+                               only.pos = TRUE, 
+                               min.pct = 0.25, 
+                               logfc.threshold = 0.25)
+markers %>%
+  group_by(., cluster) %>% 
+  top_n(., n = 10, wt = avg_log2FC) -> top10
+```
+
+
+```{r, fig.width=16, fig.height=5}
+Tprob_gene_list <- c(
+  "DTX1", "ACY3", "HIVEP3", "CD7", "TASP1", "AFF3", "NOTCH1", "IGLL1", "GXYLT2", "COL24A1",
+  "BAALC", "AC119396.1", "GZMA", "NRARP", "CASC15", "HES4", "CA8", "CNR2", "IRF1", "ZDHHC14",
+  "SPNS3", "BAHCC1", "TRGC1", "LTB", "CSGALNACT1", "SELL", "SFMBT2", "SPINK2", "NCALD", "NDUFAF5",
+  "CLEC4A", "P2RY2", "SHQ1", "CD300A", "PDLIM1", "CALHM6", "LUNAR1", "NUDT8", "PPM1L", "TMEM131L",
+  "SH3BP5", "PTPRK", "SSBP2", "GALNT2", "RCBTB2", "LY86", "RUNX3", "SERINC5", "TRBC2", "LSP1",
+  "CD3D", "ARHGEF18", "ABTB2", "PLAC8", "ARL4C", "ESF1", "PDE7A", "PLCB1", "LPAR3", "KHDRBS2",
+  "LPAR1", "SMURF2", "PRAM1", "JCHAIN", "ADA", "AMZ1", "CD3E", "SASH3", "ACP5", "LZTFL1",
+  "CYTH4", "CCND3", "RPS6KA4", "PLEKHO1", "ETS2", "B4GALT6", "IGF1R", "SOX4", "FAM49A", "SLC38A1",
+  "IGFBP7", "TOP2A", "AC078845.1", "MKI67", "CLECL1", "IFI16", "C1QTNF4", "CXXC5", "MDFIC", "BLNK",
+  "STARD9", "ZMIZ1", "AUTS2", "NSMF", "GUCY1A1", "LCK", "MSI2", "SATB1", "CD38", "IGKC",
+  "ERAP2"
+)
+
+mastprob_gene_list <- c("HDC", "CPA3", "KRT1", "TPSAB1", "GATA2", "SLC24A3", "HPGDS", "ST8SIA6", "GRAP2", "CDK15", "AFF2", "HPGD", "SLC18A2", "AL157895.1", "LMO4", "ALDH1A1", "CNRIP1", "SRGN", "ZNF521", "PRG2", "CTTNBP2", "ITGA2B", "TESPA1", "PLD1", "PPM1H", "S100A6", "ALS2", "BACE2", "VWA5A", "SAMSN1", "TIMP3", "LAT", "RAB27B", "ANXA1", "GMPR", "P2RX1", "CAVIN2", "STXBP5", "EXT1", "IFITM2", "ZBTB16", "LGALS1", "TIMP1", "CD63", "LTC4S", "GLOD5", "SLC40A1", "PBX1", "ALOX5AP", "NFIA", "ATP6V0A2", "AC011246.1", "TENT5A", "AC098617.1", "DEPTOR", "AHNAK", "KCNH2", "EDARADD", "MITF", "RPS6KA5", "ARID5B", "TTC28", "DPP10", "FCER1G", "PTK2", "STON2", "TNIK", "AC231533.1", "SERPINB1", "TTC7B", "NMT2", "CREB3L2", "ABCC4", "TTC39B", "SLC39A11", "CSF2RB", "COL23A1", "MS4A2", "CAVIN1", "AC093865.1", "NEAT1", "MCTP2", "TNFSF10", "LDLRAD3", "IL18R1", "CD33", "CAMK1D", "LYL1", "MTSS1", "CST3", "GATA1", "BMP2K", "MSRB3", "SLC45A3", "ZNF804A", "TRANK1", "PAQR5", "SNTB1", "COL5A1", "CLU", "IFITM3")
+
+mdpprob_gene_list <- c(
+  "PRTN3", "MPO", "AZU1", "LYZ", "ACSM3", "MNDA", "CTSG", "CFD", "FNDC3B", "ELANE",
+  "CSTA", "PCBP3", "PDE4D", "SERPINB10", "HGF", "SLC22A15", "SLC8A1", "MAN1A1", "RNASE2", "PXK",
+  "PARP8", "CCDC26", "CEBPD", "CST7", "C16orf74", "ZNF438", "DGKG", "ALCAM", "FAM107B", "ASAP1",
+  "AL034397.3", "BEX1", "B4GALT5", "PLPPR3", "CSF3R", "PCSK5", "DENND1A", "MARCH1", "MS4A3", "APP",
+  "KBTBD11", "ERLIN1", "TMTC2", "CDK14", "DIAPH2", "TNFSF13B", "CLEC12A", "DACH1", "RAB27A", "LYST",
+  "SLC36A4", "NIBAN1", "TRIM14", "AOAH", "IGFBP2", "GRAMD1B", "DENND10", "VAMP5", "RETN", "KIAA0930",
+  "RAB32", "SLC22A4", "SIRPB2", "RASAL2", "MGST1", "TSPOAP1", "MS4A6A", "RASGRP3", "APLP2", "DNAJC5",
+  "UBE2W", "GPR160", "TFEC", "LIN7A", "RAB7B", "AC090559.1", "SUCNR1", "EAF2", "SYT1", "SERPINB8",
+  "IPCEF1", "BASP1", "FBN2"
+)
+
+T_geneSets    <- GeneSet(unique(Tprob_gene_list),    setName = "Tcell_signature")
+mast_geneSets <- GeneSet(unique(mastprob_gene_list), setName = "mastcell_signature")
+mdp_geneSets  <- GeneSet(unique(mdpprob_gene_list),  setName = "mdp_signature")
+geneSets <- GeneSetCollection(c(T_geneSets, mast_geneSets, mdp_geneSets))
+geneSets
+```
+```{r AUCell prep}
+counts <- GetAssayData(object = lt, layer = "counts")
+cells_AUC <- AUCell_run(counts, geneSets)
+cells_rankings <- AUCell_buildRankings(counts, plotStats=TRUE)
+cells_AUC <- AUCell_calcAUC(geneSets, cells_rankings)
+cells_assignment <- AUCell_exploreThresholds(cells_AUC, plotHist=TRUE, assign=TRUE) 
+```
+```{r AUCell fig, fig.width=21, fig.height=5}
+tfate<-names(which(getAUC(cells_AUC)["Tcell_signature",]>0.28))
+#tfate<-cells_assignment$Tcell_signature$assignment
+mastfate<-cells_assignment$mastcell_signature$assignment
+mdpfate<-cells_assignment$mdp_signature$assignment
+lt$TcellFate <- ifelse(colnames(lt) %in% tfate, "high", "low")
+lt$MastcellFate <- ifelse(colnames(lt) %in% mastfate, "high", "low")
+lt$MDPFate <- ifelse(colnames(lt) %in% mdpfate, "high", "low")
+auc_t<-DimPlot_scCustom(lt, reduction = "umap", group.by = "TcellFate")& NoAxes() & NoLegend()
+auc_mast<-DimPlot_scCustom(lt, reduction = "umap", group.by = "MastcellFate")& NoAxes() & NoLegend()
+auc_mdp<-DimPlot_scCustom(lt, reduction = "umap", group.by = "MDPFate")& NoAxes() & NoLegend()
+save_pdf(p2|p3|auc_t, "AUCell_fig_1", 17, 5)
+save_pdf(p2|auc_t|auc_mast|auc_mdp, "AUCell_fig_2", 21, 5)
+```
+```{r}
+LMPP_gene_list <- c(
+  "AARS2", "AARSD1", "ABCA7", "ABCA9", "ABCG2", "ACAP1", "ACIN1", "ACRC", 
+  "ADAMTS6", "ADAP1", "ADGRE1", "ADGRL1", "AES", "AFF1", "AFF3", "AGAP6", 
+  "AGER", "AIF1", "AKAP17A", "AKAP7", "AKAP8", "ALOX12P2", "AMHR2", "AMN1", 
+  "AMPD2", "AMPH", "ANKHD1-EIF4EBP3", "ANKRD11", "ANKRD13D", "ANKS3", "AP2A2", 
+  "ARHGAP24", "ARHGAP4", "ARHGAP9", "ARHGEF1", "ARHGEF2", "ARHGEF7", "ARID5B", 
+  "ARNT2", "ARPP21", "ARRB2", "ATAD3B", "ATF7IP2", "ATHL1", "ATM", "ATN1", 
+  "ATP10A", "ATP11A-AS1", "ATP13A4", "ATP9A", "AUTS2", "AVIL", "BASP1", 
+  "BCAS4", "BCL2A1", "BCL6", "BDP1", "BMF", "BRF1", "BTG1", "BTN2A1", 
+  "BTN3A1", "C10orf76", "C11orf72", "C15orf39", "C15orf52", "C16orf74", 
+  "C19orf43", "C19orf66", "C2CD2L", "C5AR1", "C6orf48", "C6orf99", "CABLES2", 
+  "CABP4", "CACNA1C", "CADM2", "CAMK2G", "CAMK4", "CASZ1", "CAV1", "CBX4", 
+  "CBX7", "CCDC144CP", "CCDC162P", "CCDC6", "CCDC85C", "CCDC88B", "CCDC92", 
+  "CCHCR1", "CCL4L1", "CCZ1", "CD37", "CD6", "CD79A", "CDH9", "CDKN2D", 
+  "CDYL", "CELF1", "CHD3", "CHRM3", "CHRNA3", "CIR1", "CIRBP", "CLEC4A", 
+  "CLN3", "CMC2", "CMIP", "CMPK2", "CMYA5", "CNOT1", "CNTNAP1", "COL24A1", 
+  "COTL1", "CREG2", "CRELD2", "CROCC", "CROCCP2", "CRY2", "CSF2RA", "CSMD1", 
+  "CSN1S1", "CSNK1E", "CSNK1G2", "CSRNP1", "CTSD", "CUBN", "CUTA", "CXCL10", 
+  "CXCL16", "CXXC5", "CYFIP2", "DARS-AS1", "DDAH2", "DDX23", "DGKA", "DGKD", 
+  "DGKQ", "DHFRL1", "DHX30", "DHX8", "DIP2B", "DLGAP1-AS1", "DLGAP4-AS1", 
+  "DNAL1", "DNASE1", "DNASE2", "DNHD1", "DNM1", "DOC2GP", "DOK2", "DPF1", 
+  "DPP9", "DTX3", "DUSP1", "DUSP2", "DUSP22", "DUSP4", "DVL1", "DYNLL2", 
+  "DYRK2", "EFNB2", "EFR3B", "EGLN2", "EIF1AX-AS1", "EIF2S2P3", "EIF3EP1", 
+  "EIF4A1", "ELK1", "ELP5", "EMC8", "EPB42", "EPHA1-AS1", "EVL", "EXT1", 
+  "EZH1", "FAM103A1", "FAM106A", "FAM129C", "FAM134B", "FAM157C", "FAM219A", 
+  "FAM222B", "FAM69A", "FAM83D", "FAM83G", "FBRS", "FBRSL1", "FBXO38", 
+  "FCAR", "FCGR3B", "FCHSD2", "FCRL1", "FFAR1", "FFAR2", "FLYWCH1", "FMN1", 
+  "FMNL1", "FMNL3", "FOSB", "FOXN3", "FPGT-TNNI3K", "FURIN", "FZD8", "GALNT2", 
+  "GALNT6", "GCA", "GFOD1", "GLTSCR2", "GNA12", "GNAI2", "GNPTAB", "GOLGA2", 
+  "GON4L", "GRIK1", "GSDMB", "GSTP1", "GUSBP2", "GVINP1", "GYPB", "HECW2", 
+  "HERPUD1", "HES1", "HHLA1", "HIC1", "HIST1H2BK", "HIST1H4C", "HIST1H4I", 
+  "HIVEP1", "HIVEP3", "HLA-B", "HMGCS1", "HMHA1", "HNRNPUL1", "HOXA3", 
+  "HOXA5", "HVCN1", "ICAM1", "ID2", "IER2", "IER5", "IFFO2", "IFI44L", 
+  "IFNG", "IFNGR2", "IGF1", "IGF1R", "IGF2R", "IGFBP6", "IL10", "IL17RA", 
+  "IL18RAP", "IL1R2", "IL23A", "IL24", "IL7R", "INADL", "INO80", "INPP5K", 
+  "IQGAP2", "ITGB2", "ITPKB", "JARID2", "JUNB", "JUND", "KCNMB1", "KDM2A", 
+  "KDM2B", "KDM7A", "KIAA0355", "KIAA0430", "KIAA0556", "KIAA1024", "KIAA2013", 
+  "KIR3DX1", "KLF7", "KLRB1", "KMT2B", "LAIR1", "LAIR2", "LCK", "LEF1", 
+  "LENG8-AS1", "LGSN", "LIMS2", "LINC00304", "LINC00869", "LINC01554", 
+  "LMBR1L", "LMF2", "LMLN", "LRCH1", "LRG1", "LRRC43", "LRRC69", "LRRK1", 
+  "LRWD1", "LSM14B", "LSM7", "LTB", "LY86", "MAF", "MAFB", "MAGEE1", "MALAT1", 
+  "MAML2", "MAN1A2", "MANEA-AS1", "MAP1A", "MAP3K11", "MAP3K7CL", "MAP4K4", 
+  "MAPKBP1", "MB", "MBD6", "MDGA2", "MED13L", "MEF2C", "MEX3C", "MFSD4", 
+  "MGAM", "MGRN1", "MIDN", "MKNK1", "MLLT6", "MLXIP", "MMP9", "MN1", 
+  "MNT", "MOB3A", "MOK", "MPHOSPH8", "MPRIP", "MREG", "MRPL55", "MRPS24", 
+  "MSL1", "MTURN", "MVD", "MVK", "MYO9B", "MYPOP", "MZF1-AS1", "NAA60", 
+  "NATD1", "NEDD9", "NEGR1", "NEIL1", "NFATC2", "NFIA-AS2", "NFKBIA", 
+  "NHLRC3", "NKIRAS1", "NLRP1", "NOTCH1", "NR3C1", "NRCAM", "NRDE2", 
+  "NSUN2", "NUAK2", "NYNRIN", "OCEL1", "OCIAD2", "OSTN", "OVGP1", "PAFAH2", 
+  "PAG1", "PAK1", "PALB2", "PALD1", "PALLD", "PANX2", "PAQR6", "PBXIP1", 
+  "PCDH9", "PCSK5", "PDE7A", "PDE9A", "PER1", "PET100", "PFDN5", "PHKA2", 
+  "PI4KA", "PIEZO1", "PIK3C2B", "PIK3R1", "PILRB", "PIM2", "PIM3", 
+  "PIP5KL1", "PITHD1", "PLA2G6", "PLEKHA2", "PLEKHO1", "PLLP", "PLXND1", 
+  "POLR2J3", "POMT1", "POU2F2", "PPAP2C", "PPBP", "PPP1R10", "PPP1R12C", 
+  "PPP1R13L", "PPP1R16B", "PRKACA", "PRKCQ-AS1", "PRKD2", "PRKRIP1", 
+  "PRKRIRP3", "PRMT6", "PTGER4", "RAB31", "RAB33A", "RAB4B", "RANBP10", 
+  "RAPGEF1", "RASAL3", "RASSF5", "RBM17", "RBM38", "RBPMS", "RELB", 
+  "RERE", "REXO1L1P", "RFC1", "RGL4", "RGS1", "RHOH", "RHOT2", "RHPN1", 
+  "RNASET2", "RNF220", "RNU6-645P", "RPAIN", "RPL32P3", "RPS27", 
+  "RPS4XP16", "RPS6KA2", "RRAGC", "RSPH4A", "RSRC1", "RUNX3", "RWDD1", 
+  "SAP30L-AS1", "SASH3", "SAT2", "SCN11A", "SCRG1", "SEMA3C", "SENCR", 
+  "SERPINF1", "SETD1B", "SGIP1", "SH3GL1P1", "SIN3B", "SIPA1", "SIVA1", 
+  "SLC13A4", "SLC15A4", "SLC25A5-AS1", "SLC30A5", "SLC35E3", "SLC38A1", 
+  "SLC43A2", "SLC4A4", "SLC7A6", "SLC8A1-AS1", "SLC8B1", "SLC9A3R1", 
+  "SLCO5A1", "SLITRK5", "SMARCA4", "SMIM3", "SNHG6", "SNHG7", "SNHG9", 
+  "SNRNP70", "SNX33", "SON", "SOX11", "SOX2-OT", "SOX4", "SP110", 
+  "SPACA6P", "SPAG5", "SPATA21", "SPECC1", "SPON1", "SPRTN", "SRP72P2", 
+  "SRSF4", "SSBP3", "SSH2", "SSSCA1", "ST20-AS1", "ST3GAL1", "STAT6", 
+  "STK10", "STK4", "STRBP", "STRN4", "STX3", "STX6", "SUSD1", "SYN3", 
+  "SYT4", "TAF5", "TBC1D17", "TBX10", "TBX19", "TCF3", "TCF4", "TCF7", 
+  "TCF7L2", "TECPR1", "TENM1", "TFE3", "THBS3", "TMC8", "TMEM106A", 
+  "TMEM136", "TMEM156", "TMEM192", "TMEM38A", "TMSB10", "TNFAIP3", 
+  "TNFRSF1B", "TNFSF11", "TNS3", "TOP3A", "TP53I11", "TPM2", "TPT1-AS1", 
+  "TRAF4", "TRAPPC2B", "TRAT1", "TRBC2", "TRBV23-1", "TRIAP1", "TRIB2", 
+  "TRIM71", "TSC22D1", "TSC22D3", "TTBK2", "TTC13", "TTC21A", "TTN", 
+  "TUSC7", "UBE2Z", "UGT3A2", "ULBP1", "ULK1", "UPF2", "USF2", "USP36", 
+  "UTP14C", "VAMP2", "VHL", "VPS13D", "VPS37B", "WDR20", "WDR53", "WDR66", 
+  "WFS1", "WIPF2", "WWOX", "XIRP2", "YPEL3", "YTHDF1", "YTHDF3-AS1", 
+  "ZBTB4", "ZBTB7A", "ZBTB8A", "ZC3H13", "ZFAND2A", "ZFAS1", "ZFP36L1", 
+  "ZMAT3", "ZNF12", "ZNF133", "ZNF230", "ZNF274", "ZNF430", "ZNF444", 
+  "ZNF526", "ZNF532", "ZNF606", "ZNF608", "ZNF626", "ZNF740", "ZNF843", 
+  "ZP1", "ZSCAN30", "ZSWIM8", "ZYX"
+)
+
+LMPP_geneSets <- GeneSet(LMPP_gene_list, setName="LMPP_signature")
+geneSets <- GeneSetCollection(c(LMPP_geneSets))
+geneSets
+cells_AUC <- AUCell_run(counts, geneSets)
+cells_rankings <- AUCell_buildRankings(counts, plotStats=TRUE)
+cells_AUC <- AUCell_calcAUC(geneSets, cells_rankings)
+cells_assignment <- AUCell_exploreThresholds(cells_AUC, plotHist=TRUE, assign=TRUE) 
+```
+
+```{r}
+# Define gene lists for each cell type
+
+gene_lists <- list(
+  Early_Lymphoid_Progenitors = c("UHRF1", "VPREB1", "ADA", "ZCCHC7", "IGLL1", "IRF1-AS1", 
+                                 "ITGA4", "HMGA1", "ETS2", "JCHAIN", "PSMA6", "SMIM24"),
+  
+  Basophil_Mast_Cell_Progenitors = c("MS4A3", "GATA2", "PRSS57", "LMO4", "FCER1A", "CLC", 
+                                      "HDC", "TPSAB1", "MS4A2", "HPGDS", "CSF2RB", "EXD3", 
+                                      "CNRIP1", "ZFAS1", "CAMLG", "EEF1B2", "CPA3", "SEC61B", 
+                                      "HINT1", "FBL", "SNHG32", "SRGN", "EREG", "CTNNBL1", "SNRPE"),
+  
+  Innate_Lymphoid_Cells = c("NKG7", "GNLY", "KLRD1", "CTSW", "GZMA", "PRF1", "CST7", "CD7", 
+                            "KLRF1", "CD247", "SPON2", "HOPX", "CLIC3", "FGFBP2", "KLRB1", 
+                            "FCGR3A", "GZMH", "GZMM", "IFITM2", "IL2RB", "CCL4", "APMAP", 
+                            "CCL5", "MATK", "HCST"),
+  
+  T_Cells = c("IL32", "CD3D", "CD3E", "IL7R", "B2M", "LCK", "CD2", "CD7", "HLA-C", "HLA-A", 
+              "CD52", "LEPROTL1", "EVL", "JUNB", "DUSP2", "TCF7", "GZMM", "PIK3IP1", "CD247", 
+              "NOSIP", "CD48", "LTB", "SPOCK2", "TNFAIP3", "CD27"),
+  
+  Lymphoid_Lineage_Restricted_Progenitors = c("VPREB3", "VPREB1", "CD79B", "DNTT", "TOP2B", 
+                                              "CD24", "RCSD1", "ARPP21", "IGLL1", "RAG1", 
+                                              "AKAP12", "SOCS2", "UHRF1", "SNX2", "LINC01013", 
+                                              "APBB1IP", "IGHM", "MME", "SSBP2", "CALHM6", 
+                                              "EBF1", "IRF1-AS1"),
+  
+  Lymphocytes = c("CD3E", "IL32", "CD3D", "ISG20", "TLE5", "LTB", "LCK", "CD7", "EVL", 
+                  "IL7R", "CD2", "BTG1", "DUSP2", "CD247", "GZMM", "GZMA", "CD69", "PIK3IP1")
+)
+
+# You can access any list by name, for example:
+gene_lists$T_Cells
+
+lt <- AddModuleScore(object = lt, features = gene_lists$T_Cells, name = "Tcell_score")
+lt <- AddModuleScore(object = lt, features = gene_lists$Early_Lymphoid_Progenitors, name = "ELP_score")
+lt <- AddModuleScore(object = lt, features = gene_lists$Basophil_Mast_Cell_Progenitors, name = "BM_score")
+lt <- AddModuleScore(object = lt, features = gene_lists$Lymphoid_Lineage_Restricted_Progenitors, name = "LLR_score")
+
+q1<-FeaturePlot_scCustom(lt, features="Tcell_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.1, label=TRUE)& NoAxes() & NoLegend()
+
+q2<-FeaturePlot_scCustom(lt, features="ELP_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.7, label=TRUE)& NoAxes() & NoLegend()
+
+q3<-FeaturePlot_scCustom(lt, features="BM_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.7, label=TRUE)& NoAxes() & NoLegend()
+
+save_pdf(q1|q2|q3, "chunk12_1", 7, 7)
+```
+
+
+```{r find markers heatmap, fig.height = 18, fig.width=15 }
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+lt<-PrepSCTFindMarkers(lt)
+markers <- FindAllMarkers(lt, 
+                               only.pos = TRUE, 
+                               min.pct = 0.25, 
+                               logfc.threshold = 0.25)
+markers %>%
+  group_by(., cluster) %>% 
+  top_n(., n = 10, wt = avg_log2FC) -> top10
+
+save_pdf(DoHeatmap(lt, features = top10$gene) + NoLegend(), "find_markers_heatmap_1", 15, 18)
+```
+
+```{r, fig.width=10, fig.height=12}
+DefaultAssay(lt) <- "SCT"
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD7", "CD96", "CD2", "MACF1", "SELL", "CBF1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend(), "chunk14_1", 10, 12)
+```
+
+```{r features, fig.width=10, fig.height=12}
+save_pdf(FeaturePlot_scCustom(lt, features=c("IRF8", "BCL11B", "SPI1", "GATA1", "RUNX1", "RUNX3"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5)& NoAxes() & NoLegend(), "features_1", 10, 12)
+```
+
+```{r features hox, fig.width=10, fig.height=12}
+save_pdf(FeaturePlot_scCustom(lt, features=c("MEIS1", "HOXA9", "HOXB4", "MECOM", "GATA2", "RUNX1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5)& NoAxes() & NoLegend(), "features_hox_1", 10, 12)
+```
+
+
+```{r contrast feature, fig.width=16, fig.height=5}
+tussle_list <- list(c( "BCL11B", "RUNX1", "RUNX3", "SPI1", "IRF8"))
+lt <- AddModuleScore(object = lt, features = tussle_list, name = "Mix_score")
+p7<-FeaturePlot_scCustom(lt, features="Mix_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.4)& NoAxes() & NoLegend()
+p8<-FeaturePlot_scCustom(lt, features="Mix_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5)& NoAxes() & NoLegend()
+save_pdf(p2|p7|p8, "contrast_feature_1", 16, 5)
+```
+
+```{r runx feature, fig.width=16, fig.height=5}
+runx_list <- list(c( "RUNX1", "RUNX3"))
+lt <- AddModuleScore(object = lt, features = runx_list, name = "runx_score")
+p9<-FeaturePlot_scCustom(lt, features="runx_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+p10<-FeaturePlot_scCustom(lt, features="runx_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5)& NoAxes() & NoLegend()
+save_pdf(SCpubr::do_NebulosaPlot(sample = lt, 
+                             features = c("RUNX1", "RUNX3"), 
+                             joint = TRUE), "runx_feature_1", 16, 5)
+save_pdf(p2|p9|p10, "runx_feature_2", 16, 5)
+```
+
+```{r notch, fig.width=12, fig.height=5}
+Notch_gene_list <- list(c("DTX1", "NRARP", "HES4", "HES1", "HES6"))
+lt <- AddModuleScore(object = lt, features = Notch_gene_list, name = "NOTCH_score")
+p11<-FeaturePlot_scCustom(lt, features="NOTCH_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.5)& NoAxes() & NoLegend()
+save_pdf(p2|p11, "notch_1", 12, 5)
+```
+
+```{r notch targets, fig.width=10, fig.height=12}
+save_pdf(FeaturePlot_scCustom(lt, features=c("DTX1", "NRARP", "HES1", "HES4", "RBPJ", "HES6"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend(), "notch_targets_1", 10, 12)
+
+save_pdf(FeaturePlot_scCustom(lt, features=c("DTX1", "NRARP", "MAML1", "MAML2", "MAML3", "EP300"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend(), "notch_targets_2", 10, 12)
+```
+
+```{r negative factors, fig.width=16, fig.height=5}
+mastprob_gene_list <- list(c(
+  "HDC", "CPA3", "KRT1", "TPSAB1", "GATA2", "SLC24A3", "HPGDS", "ST8SIA6", 
+  "GRAP2", "CDK15", "AFF2", "HPGD", "SLC18A2", "AL157895.1", "LMO4", "ALDH1A1", 
+  "CNRIP1", "SRGN", "ZNF521", "PRG2", "CTTNBP2", "ITGA2B", "TESPA1", "PLD1", 
+  "PPM1H", "S100A6", "ALS2", "BACE2", "VWA5A", "SAMSN1", "TIMP3", "LAT", 
+  "RAB27B", "ANXA1", "GMPR", "P2RX1", "CAVIN2", "STXBP5", "EXT1", "IFITM2", 
+  "ZBTB16", "LGALS1", "TIMP1", "CD63", "LTC4S", "GLOD5", "SLC40A1", "PBX1", 
+  "ALOX5AP", "NFIA", "ATP6V0A2", "AC011246.1", "TENT5A", "AC098617.1", "DEPTOR", 
+  "AHNAK", "KCNH2", "EDARADD", "MITF", "RPS6KA5", "ARID5B", "TTC28", "DPP10", 
+  "FCER1G", "PTK2", "STON2", "TNIK", "AC231533.1", "SERPINB1", "TTC7B", "NMT2", 
+  "CREB3L2", "ABCC4", "TTC39B", "SLC39A11", "CSF2RB", "COL23A1", "MS4A2", 
+  "CAVIN1", "AC093865.1", "NEAT1", "MCTP2", "TNFSF10", "LDLRAD3", "IL18R1",  
+  "CD33", "CAMK1D", "LYL1", "MTSS1", "CST3", "GATA1", "BMP2K", "MSRB3", 
+  "SLC45A3", "ZNF804A", "TRANK1", "PAQR5", "SNTB1", "COL5A1", "CLU", "IFITM3"
+))
+lt <- AddModuleScore(object = lt, features = mastprob_gene_list, name = "MastProb_score")
+p12<-FeaturePlot_scCustom(lt, features="MastProb_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.7, label=TRUE)& NoAxes() & NoLegend()
+p12a<-FeaturePlot_scCustom(lt, features="MastProb_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+save_pdf(p2|p12|p12a, "negative_factors_1", 16, 5)
+
+```
+
+```{r myeloid score}
+# Assign the list of gene names to a character vector called 'gene_list'
+mdp_gene_list <- list(c(
+  "PRTN3", "MPO", "AZU1", "LYZ", "ACSM3", "MNDA", "CTSG", "CFD", "FNDC3B", "ELANE",
+  "CSTA", "PCBP3", "PDE4D", "SERPINB10", "HGF", "SLC22A15", "SLC8A1", "MAN1A1", "RNASE2", "PXK",
+  "PARP8", "CCDC26", "CEBPD", "CST7", "C16orf74", "ZNF438", "DGKG", "ALCAM", "FAM107B", "ASAP1",
+  "AL034397.3", "BEX1", "B4GALT5", "PLPPR3", "CSF3R", "PCSK5", "DENND1A", "MARCH1", "MS4A3", "APP",
+  "KBTBD11", "ERLIN1", "TMTC2", "CDK14", "DIAPH2", "TNFSF13B", "CLEC12A", "DACH1", "RAB27A", "LYST",
+  "SLC36A4", "NIBAN1", "TRIM14", "AOAH", "IGFBP2", "GRAMD1B", "DENND10", "VAMP5", "RETN", "KIAA0930",
+  "RAB32", "SLC22A4", "SIRPB2", "RASAL2", "MGST1", "TSPOAP1", "MS4A6A", "RASGRP3", "APLP2", "DNAJC5",
+  "UBE2W", "GPR160", "TFEC", "LIN7A", "RAB7B", "AC090559.1", "SUCNR1", "EAF2", "SYT1", "SERPINB8",
+  "IPCEF1", "BASP1", "FBN2"
+))
+
+lt <- AddModuleScore(object = lt, features = mdp_gene_list, name = "MDPProb_score")
+p13<-FeaturePlot_scCustom(lt, features="MDPProb_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, na_cutoff = 0.48, label=TRUE)& NoAxes() & NoLegend()
+p13a<-FeaturePlot_scCustom(lt, features="MDPProb_score1", reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend()
+save_pdf(p13|p13a, "myeloid_score_1", 7, 7)
+```
+
+```{r}
+meta <- lt@meta.data
+df_scaled <- as.data.frame(lapply(meta[,c("MDPProb_score1","MastProb_score1","TProb_score1")],
+                                   function(x) scales::rescale(x, to = c(1,100))))
+
+save_pdf(ggtern(df_scaled, aes(x = TProb_score1, 
+                      y = MDPProb_score1, 
+                      z = MastProb_score1)) +
+  geom_point(aes(color = TProb_score1), alpha = 0.7) +  # pick any column for color
+  scale_color_viridis() +
+  theme_bw() +
+  labs(title = "Ternary plot of scaled scores"), "chunk23_1", 7, 7)
+```
+
+```{r coexpression-plots}
+save_pdf(FeatureScatter_scCustom(seurat_object = lt, feature1 = "TProb_score1", feature2 = "MastProb_score1", pt.size = 1)& theme()& NoLegend(), "coexpression-plots_1", 7, 7)
+save_pdf(FeatureScatter_scCustom(seurat_object = lt, feature1 = "TProb_score1", feature2 = "NOTCH_score1", pt.size = 1)& theme()& NoLegend(), "coexpression-plots_2", 7, 7)
+```
+CD300A: A receptor found on various immune cells.
+
+CD96: A surface receptor on T-cells and NK cells.
+
+DTNB: A membrane-associated protein that is a component of the dystrophin-associated protein complex.
+
+LSP1: An F-actin-binding protein expressed in hematopoietic cells.
+
+PECAM1 (CD31): A marker for endothelial cells and some immune cells.
+
+SASH3: A T-cell signaling adapter protein.
+
+TRBC2: Part of the T-cell receptor.
+
+ARAP3: A protein involved in cell adhesion and migration.
+
+FCRL4: A cell surface receptor on B-cells.
+
+MS4A2: A cell surface protein found on mast cells and basophils.
+
+FCER1G: A subunit of the high-affinity IgE receptor, found on mast cells and other immune cells.
+
+CD33: A transmembrane receptor on myeloid cells.
+
+
+
+```{r}
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD300A", "CD96", "DTNB", "LSP1", "PECAM1", "SASH3", "TRBC2", "ARAP3", "FCRL4"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend(), "chunk25_1", 7, 7)
+
+save_pdf(FeaturePlot_scCustom(lt, features=c("MS4A2", "FCER1G", "CD33"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend(), "chunk25_2", 7, 7)
+
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD14", "CD36", "CD44", "CD52", "CD55", "CD68", "CD69", "CD81", "CD82", "CD86", "CD9", "ICAM1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend(), "chunk25_3", 7, 7)
+
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD86", "CD36", "CD300A", "CD96", "PECAM1", "CD7"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.2)& NoAxes() & NoLegend(), "chunk25_4", 7, 7)
+```
+
+```{r o-glycosylation targets, fig.width=10, fig.height=12}
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD7", "DTX1", "NOTCH1", "GXYLT2", "POGLUT1", "POFUT1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend(), "o-glycosylation_targets_1", 10, 12)
+
+save_pdf(FeaturePlot_scCustom(lt, features=c("CD7", "DTX1", "NOTCH1", "GXYLT2", "TCF7", "LEF1"), reduction="umap", colors_use= viridis_plasma_dark_high, na_color="lightgray", pt.size=0.5, label=TRUE)& NoAxes() & NoLegend(), "o-glycosylation_targets_2", 10, 12)
+
+p1 <- SCpubr::do_NebulosaPlot(sample = lt, 
+                             features = c("NOTCH_score1", "GXYLT2"), 
+                             joint = TRUE)
+
+p2 <- SCpubr::do_NebulosaPlot(sample = lt, 
+                             features = c("RBPJ", "GXYLT2"), 
+                             joint = TRUE)
+
+save_pdf(p1/p2, "o-glycosylation_targets_3", 10, 12)
+```
+
+
+```{r}
+barcode_df<- read.table("/Volumes/Work/LT-experiment/LineageTracing-Matrix/filtered_rds/lin_trace_d0-9_clones.txt")
+barcode_df <- barcode_df[,1:2]
+head(barcode_df)
+colnames(barcode_df)<- c("clone", "cellID")
+lt$clone <- barcode_df$clone[match(colnames(lt), barcode_df$cellID)]
+```
+
+```{r}
+# Ensure the clone column in metadata is also character
+lt$clone <- as.character(lt$clone)
+
+
+# Initialize the fate column
+lt$fate <- "Unassigned"
+
+# Assign fates based on clone matches
+lt$fate[lt$clone %in% unique_tclones] <- "ProT"
+lt$fate[lt$clone %in% unique_EBMclones] <- "EBM"
+lt$fate[lt$clone %in% unique_MDPclones] <- "MDP"
+
+# Verify the new column
+table(lt$fate)
+```
+
+```{r}
+meta <- lt@meta.data
+library(scales)
+
+df_scaled <- cbind(
+  as.data.frame(lapply(
+    meta[, c("MDPProb_score1", "MastProb_score1", "TProb_score1", "NOTCH_score1")],
+    function(x) rescale(x, to = c(1, 100))
+  )),
+  fate = meta$fate,
+  clone = meta$clone,
+  Phase = meta$Phase
+)
+
+df_scaled <- na.omit(df_scaled)
+df_scaled <- df_scaled[df_scaled$fate != "Unassigned", ]
+
+save_pdf(ggparcoord(
+    data = df_scaled,
+    columns = match(c("MDPProb_score1", "MastProb_score1", "TProb_score1", "NOTCH_score1"),
+                    names(df_scaled)),  # convert names → indices
+    groupColumn = match("fate", names(df_scaled)),  # if you want grouping
+    scale = "globalminmax",
+    alphaLines = 0.5
+) + 
+    scale_color_viridis(discrete=TRUE) +
+    theme_bw()+
+    theme(
+        plot.title = element_text(size=10)
+    ), "chunk29_1", 7, 7)
+
+df_clone <- df_scaled %>%
+  group_by(clone) %>%  # only keep clones with >= 5 cells per day
+  summarise(
+    ProT_score = mean(TProb_score1, na.rm = TRUE),
+    MDP_score  = mean(MDPProb_score1, na.rm = TRUE),
+    EBM_score  = mean(MastProb_score1, na.rm = TRUE),
+    Notch_score  = mean(NOTCH_score1, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+save_pdf(ggparcoord(
+    data = df_clone,
+    columns = match(c("EBM_score", "MDP_score", "ProT_score", "Notch_score"),
+                    names(df_clone)),  # convert names → indices
+    groupColumn = match("clone", names(df_clone)),  # if you want grouping
+    scale = "globalminmax",
+    alphaLines = 0.5
+) + 
+    scale_color_viridis(discrete=TRUE) +
+    theme_bw()+
+    theme(plot.title = element_text(size=10) , legend.position = "none"), "chunk29_2", 7, 7)
+
+df_proT <- subset(df_scaled, fate == "ProT")
+df_ebm <- subset(df_scaled, fate == "EBM")
+df_mdp <- subset(df_scaled, fate == "MDP")
+
+df_proT <- df_proT %>%
+  group_by(clone) %>%  # only keep clones with >= 5 cells per day
+  summarise(
+    ProT_score = mean(TProb_score1, na.rm = TRUE),
+    MDP_score  = mean(MDPProb_score1, na.rm = TRUE),
+    EBM_score  = mean(MastProb_score1, na.rm = TRUE),
+    Notch_score  = mean(NOTCH_score1, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+df_ebm <- df_ebm %>%
+  group_by(clone) %>%  # only keep clones with >= 5 cells per day
+  summarise(
+    ProT_score = mean(TProb_score1, na.rm = TRUE),
+    MDP_score  = mean(MDPProb_score1, na.rm = TRUE),
+    EBM_score  = mean(MastProb_score1, na.rm = TRUE),
+    Notch_score  = mean(NOTCH_score1, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+df_mdp <- df_mdp %>%
+  group_by(clone) %>%  # only keep clones with >= 5 cells per day
+  summarise(
+    ProT_score = mean(TProb_score1, na.rm = TRUE),
+    MDP_score  = mean(MDPProb_score1, na.rm = TRUE),
+    EBM_score  = mean(MastProb_score1, na.rm = TRUE),
+    Notch_score  = mean(NOTCH_score1, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+save_pdf(ggparcoord(
+    data = df_proT,
+    columns = match(c("EBM_score", "MDP_score", "ProT_score", "Notch_score"),
+                    names(df_proT)),  # convert names → indices
+    groupColumn = match("clone", names(df_proT)),  # if you want grouping
+    scale = "globalminmax",
+    alphaLines = 0.5
+) + 
+    scale_color_viridis(discrete=TRUE) +
+    theme_bw()+
+    theme(plot.title = element_text(size=10) , legend.position = "none"), "chunk29_3", 7, 7)
+
+save_pdf(ggparcoord(
+    data = df_ebm,
+    columns = match(c("EBM_score", "MDP_score", "ProT_score", "Notch_score"),
+                    names(df_ebm)),  # convert names → indices
+    groupColumn = match("clone", names(df_ebm)),  # if you want grouping
+    scale = "globalminmax",
+    alphaLines = 0.5
+) + 
+    scale_color_viridis(discrete=TRUE) +
+    theme_bw()+
+    theme(plot.title = element_text(size=10) , legend.position = "none"), "chunk29_4", 7, 7)
+
+save_pdf(ggparcoord(
+    data = df_mdp,
+    columns = match(c("EBM_score", "MDP_score", "ProT_score", "Notch_score"),
+                    names(df_mdp)),  # convert names → indices
+    groupColumn = match("clone", names(df_mdp)),
+    scale = "globalminmax",
+    alphaLines = 0.5
+) + 
+    scale_color_viridis(discrete=TRUE) +
+    theme_bw()+
+    theme(plot.title = element_text(size=10) , legend.position = "none"), "chunk29_5", 7, 7)
+
+custom_labels <- c("MDP Probability", "EBM Probability", "ProT Probability", "NOTCH Responsiveness")
+```
+
+```{r}
+library(ggplot2)
+library(dplyr)
+library(ggalluvial)
+library(tidyr)
+
+# Prepare data for alluvial plot by binning scores into categories
+df_alluvial <- df_scaled %>%
+    mutate(
+        MDP_cat = factor(cut(MDPProb_score1, 
+                     breaks = c(-Inf, 33, 66, Inf), 
+                     labels = c("Low", "Mid", "High")),
+                     levels = c("High", "Mid", "Low")),
+        Mast_cat = factor(cut(MastProb_score1, 
+                      breaks = c(-Inf, 33, 66, Inf), 
+                      labels = c("Low", "Mid", "High")),
+                      levels = c("High", "Mid", "Low")),
+        T_cat = factor(cut(TProb_score1, 
+                   breaks = c(-Inf, 33, 66, Inf), 
+                   labels = c("Low", "Mid", "High")),
+                   levels = c("High", "Mid", "Low")),
+        NOTCH_cat = factor(cut(NOTCH_score1, 
+                       breaks = c(-Inf, 33, 66, Inf), 
+                       labels = c("Low", "Mid", "High")),
+                       levels = c("High", "Mid", "Low"))
+    )
+
+# Create alluvial plot
+p1 <- ggplot(df_alluvial,
+       aes(axis1 = MDP_cat, axis2 = Mast_cat, 
+           axis3 = T_cat, axis4 = NOTCH_cat)) +
+    geom_alluvium(aes(fill = fate), 
+                  alpha = 0.7, 
+                  width = 1/12,
+                  curve_type = "sigmoid") +
+    geom_stratum(width = 1/6, fill = "gray90", color = "white", linewidth = 0.8) +
+    geom_text(stat = "stratum", aes(label = after_stat(stratum)), size = 3) +
+    scale_x_discrete(limits = c("MDP\nProbability", "Mast\nProbability", 
+                                "T Cell\nProbability", "NOTCH\nScore"),
+                     expand = c(0.05, 0.05)) +
+    scale_fill_manual(
+        values = c("EBM" = "#440154FF", "MDP" = "#FDE724FF", "ProT" = "#35B779FF"),
+        name = "Cell Fate"
+    ) +
+    labs(
+        title = "Clonal Trajectory Flow Across Signature Scores",
+        subtitle = "Each flow represents a clone's progression through probability states",
+        y = "Number of cells"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(
+        plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+        plot.subtitle = element_text(size = 10, hjust = 0.5, color = "gray40"),
+        axis.text.y = element_text(size = 9),
+        axis.text.x = element_text(size = 11, face = "bold"),
+        axis.title.x = element_blank(),
+        legend.position = "right",
+        legend.title = element_text(size = 11, face = "bold"),
+        panel.grid = element_blank()
+    )
+
+save_pdf(p1, "chunk30_1", 7, 7)
+
+# Alternative: Circular version (circos-style)
+library(circlize)
+
+# Prepare data for chord diagram
+# Create connections matrix
+prepare_chord_data <- function(df) {
+    # Create weighted connections between stages
+    connections <- data.frame()
+    
+    stages <- c("MDP", "Mast", "T", "NOTCH")
+    
+    for(i in 1:(length(stages)-1)) {
+        from_col <- paste0(stages[i], "_cat")
+        to_col <- paste0(stages[i+1], "_cat")
+        
+        temp <- df %>%
+            group_by(fate, !!sym(from_col), !!sym(to_col)) %>%
+            summarise(n = n(), .groups = "drop") %>%
+            mutate(
+                from = paste0(stages[i], "_", !!sym(from_col)),
+                to = paste0(stages[i+1], "_", !!sym(to_col))
+            ) %>%
+            dplyr::select(from, to, n, fate)
+        
+        connections <- bind_rows(connections, temp)
+    }
+    
+    return(connections)
+}
+
+chord_data <- prepare_chord_data(df_alluvial)
+
+# For circular plot, we'll use a different approach with ggplot
+# Creating a "pseudo-circular" parallel coordinates plot
+
+# Transform data to long format
+df_long <- df_scaled %>%
+    mutate(id = row_number()) %>%
+    pivot_longer(
+        cols = c(MDPProb_score1, MastProb_score1, TProb_score1, NOTCH_score1),
+        names_to = "variable",
+        values_to = "value"
+    ) %>%
+    mutate(
+        variable = factor(variable, 
+                         levels = c("MDPProb_score1", "MastProb_score1", 
+                                   "TProb_score1", "NOTCH_score1"),
+                         labels = c("MDP Prob", "Mast Prob", "T Cell Prob", "NOTCH"))
+    )
+
+# Enhanced parallel coordinates with better grouping visualization
+p2 <- ggplot(df_long, aes(x = variable, y = value, group = id, color = fate)) +
+    geom_line(alpha = 0.6, linewidth = 0.8) +
+    geom_point(size = 2, alpha = 0.8) +
+    scale_color_manual(
+        values = c("EBM" = "#440154FF", "MDP" = "#FDE724FF", "ProT" = "#35B779FF"),
+        name = "Cell Fate"
+    ) +
+    labs(
+        title = "Clone Signature Trajectories",
+        subtitle = "Lines connect scores for individual clones across measurements",
+        y = "Scaled Score",
+        x = NULL
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(
+        plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+        plot.subtitle = element_text(size = 10, hjust = 0.5, color = "gray40"),
+        axis.text.x = element_text(size = 11, face = "bold", angle = 0),
+        axis.text.y = element_text(size = 9),
+        legend.position = "right",
+        legend.title = element_text(size = 11, face = "bold"),
+        panel.grid.major.x = element_line(color = "gray80", linewidth = 0.5),
+        panel.grid.minor = element_blank()
+    )
+
+save_pdf(p2, "chunk30_2", 7, 7)
+```
+
+```{r deCoupler}
+net <- decoupleR::get_progeny(organism = 'human', top = 500)
+# Extract the normalized log-transformed counts
+mat <- as.matrix(lt@assays$SCT@scale.data)
+
+# Run mlm
+acts <- decoupleR::run_mlm(mat = mat, 
+                           net = net, 
+                           .source = 'source', 
+                           .target = 'target',
+                           .mor = 'weight', 
+                           minsize = 5)
+acts
+```
+
+
+```{r}
+lt_tcell <- subset(lt, subset = clone %in% unique_tclones)
+lt_MDP <- subset(lt, subset = clone %in% unique_MDPclones)
+lt_EBM <- subset(lt, subset = clone %in% unique_EBMclones)
+
+```
