@@ -1,8 +1,4 @@
-# HDAC3 and GXYLT2 in human T-cell lineage commitment
-
-Code to reproduce the figures in:
-
-> **Evolutionarily divergent Notch regulation underpins the initiation of human T-cell development**
+# Evolutionary divergent Notch regulation underpins the initiation of human T-cell development
 
 This repository contains the analysis scripts used to generate the figures in
 the manuscript. Raw and processed sequencing data are deposited at GEO under the
@@ -29,8 +25,7 @@ their original accessions and citations.
 
 Processed objects (Seurat/Signac `.rds`, metacell objects, `.h5mu`/`.h5ad`) are
 part of the **GEO deposit** as supplementary processed-data files under the
-accessions above — they are **not** stored in this repository (they exceed
-GitHub's file-size limit). Download them from GEO alongside the raw data.
+accessions above.
 
 ---
 
@@ -43,19 +38,16 @@ panel-by-panel mapping from figure → script → input dataset.
 ```
 .
 ├── README.md              # this file
-├── FIGURES.md             # panel → script → input data (GEO) map
-├── LICENSE                # MIT (code)
-├── environment/           # R session info / renv.lock + conda environment.yml
-├── data/README.md         # accessions + pointers to processed data (no data in repo)
+├── data/heptad_data         # processed data from GSE231486
 └── figures/
-    ├── Figure1/           # HSC fate is clonally heritable            (CoSpar — pending)
-    ├── Figure2/           # lymphoid-biased clones / Notch            (CoSpar — pending)
-    ├── Figure3/           # TF dosage determines T fate               (CoSpar — pending)
-    ├── Figure4/           # HDAC3 brake on mast fate      A–D CoSpar (pending) · E–G experimental
+    ├── Figure1/           # HSC fate is clonally heritable   
+    ├── Figure2/           # lymphoid-biased clones / Notch 
+    ├── Figure3/           # TF dosage determines T fate 
+    ├── Figure4/           # HDAC3 brake on mast fate 
     ├── Figure5/           # HDAC inhibition multiome                  GSE355346
     ├── Figure6/           # HDAC3 + NOTCH1/RBPJ (CUT&Tag)             GSE355345
     ├── Figure7/           # HDAC3 redistribution / SPI1–GXYLT2        GSE355347 + GSE355345
-    ├── Figure8/           # GXYLT2 KO/OE/xenograft                    experimental — no code
+    ├── Figure8/           # GXYLT2 KO/OE/xenograft
     └── Figure9/           # interspecies regulatory regions           GSE355347 + GSE267918
 ```
 ---
