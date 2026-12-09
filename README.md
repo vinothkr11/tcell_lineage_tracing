@@ -2,16 +2,13 @@
 
 Code to reproduce the figures in:
 
-> **_[Manuscript title]_**
-> _[Author list]_
-> _[Journal, Year]._ DOI: _[to be added]_
+> **_[Evolutionarily divergent Notch regulation underpins the initiation of human T-cell development]_**
 
 This repository contains the analysis scripts used to generate the figures in
 the manuscript. Raw and processed sequencing data are deposited at GEO under the
 accessions listed below; this repository holds **code only**.
 
 ---
-
 ## Data availability
 
 All sequencing data generated in this study are available at the NCBI Gene
@@ -61,29 +58,6 @@ panel-by-panel mapping from figure → script → input dataset.
     ├── Figure8/           # GXYLT2 KO/OE/xenograft                    experimental — no code
     └── Figure9/           # interspecies regulatory regions           GSE355347 + GSE267918
 ```
-
-> **Status.** Figures 5, 6, 7 and 9A are populated. Figures 1–3 (and Figure 4
-> panels A–D) share the lineage-tracing / CoSpar pipeline in `LT_cospar/` and are
-> pending the notebook → panel mapping. Figure 8 is entirely experimental.
-> Script assignments still marked `?` in `FIGURES.md` are best guesses awaiting
-> confirmation.
-
----
-
-## Software environment
-
-Analyses were run in a mixed **R** and **Python** environment.
-
-- **R** (Seurat, Signac, Pando, MOFA2, psupertime, mcRigor, NMF/RcppML, UCell, …)
-- **Python** (SEACells, CellRank, scanpy/anndata, CellTypist, MOFA+)
-
-Exact package versions are recorded in [`environment/`](environment/):
-
-- `environment/sessionInfo_R.txt` — `sessionInfo()` from the analysis R session
-- `environment/environment.yml` — conda specification for the Python steps
-
-See [`environment/README.md`](environment/README.md) for setup instructions.
-
 ---
 
 ## How to reproduce a figure
@@ -92,28 +66,10 @@ See [`environment/README.md`](environment/README.md) for setup instructions.
 2. Recreate the software environment from [`environment/`](environment/).
 3. Run the script(s) listed for that figure in [`FIGURES.md`](FIGURES.md).
 
-Scripts expect the processed objects referenced in
-[`data/README.md`](data/README.md); paths at the top of each script may need to
-be adjusted to your local layout.
-
 ---
 
 ## Citation
 
 If you use this code, please cite the manuscript above.
 
----
 
-## References
-
-1. Subramanian _et al._ _[full citation — heptad factor binding]_ (GSE231486).
-2. Roels _et al._ _[full citation — human thymocyte ATAC]_ (GSE151075).
-3. Ganapathi Sankaran _et al._ _[full citation — mouse DN ATAC]_ (GSE267918).
-4. Isoda _et al._ _[full citation — mouse DN2 Hi-C]_ (GSE90958).
-5. Gambi _et al._ _[full citation — human thymus HiChIP]_ (GSE243913).
-
----
-
-## License
-
-Code is released under the MIT License (see [`LICENSE`](LICENSE)).
