@@ -2,7 +2,7 @@
 
 Code to reproduce the figures in:
 
-> **_[Evolutionarily divergent Notch regulation underpins the initiation of human T-cell development]_**
+> **Evolutionarily divergent Notch regulation underpins the initiation of human T-cell development**
 
 This repository contains the analysis scripts used to generate the figures in
 the manuscript. Raw and processed sequencing data are deposited at GEO under the
